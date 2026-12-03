@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Service, ServiceStatus, Urgency } from './types'
+import type { Service, ServiceStatus, Urgency } from '@repairhub/shared'
 
 // O erro técnico do banco não vai pra tela: pode ter detalhe interno e está em inglês.
 const SAVE_ERROR = 'Não foi possível salvar. Confira sua conexão e tente de novo.'

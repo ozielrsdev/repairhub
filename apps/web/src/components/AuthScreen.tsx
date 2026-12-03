@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { signIn, signUp } from '../auth'
-import { validateAgencySignUp } from '../services'
+import { validateAgencySignUp } from '@repairhub/shared'
 
 interface AuthScreenProps {
   client: SupabaseClient

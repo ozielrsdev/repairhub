@@ -7,8 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { SERVICE_STATUSES, URGENCY_LEVELS } from '../types'
-import type { Service, ServiceStatus, Urgency } from '../types'
+import { SERVICE_STATUSES, URGENCY_LEVELS } from '@repairhub/shared'
+import type { Service, ServiceStatus, Urgency } from '@repairhub/shared'
 import { UrgencyBadge, UrgencyLabel } from './ServiceBadges'
 
 interface ServiceCardProps {

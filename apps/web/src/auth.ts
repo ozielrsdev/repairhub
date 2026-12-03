@@ -1,5 +1,5 @@
 import type { AuthError, SupabaseClient } from '@supabase/supabase-js'
-import type { AgencySignUp } from './services'
+import type { AgencySignUp } from '@repairhub/shared'
 
 // Mensagens do Supabase Auth (em inglês, técnicas) traduzidas pra quem usa o sistema.
 function authMessage(error: AuthError): string {

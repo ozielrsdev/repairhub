@@ -2,7 +2,7 @@ import { ChevronsDownIcon, ChevronsUpIcon, ChevronUpIcon, EqualIcon } from 'luci
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
-import type { ServiceStatus, Urgency } from '../types'
+import type { ServiceStatus, Urgency } from '@repairhub/shared'
 
 const STATUS_COLORS: Record<ServiceStatus, string> = {
   Recebido: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',

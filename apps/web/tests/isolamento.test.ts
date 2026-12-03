@@ -2,8 +2,8 @@ import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { insertService, loadAgency, loadServices, saveService, serviceToRow } from '../src/repository'
-import { createService } from '../src/services'
-import type { Service } from '../src/types'
+import { createService } from '@repairhub/shared'
+import type { Service } from '@repairhub/shared'
 
 // ADR 0002: uma assistência nunca lê nem altera os dados de outra. Roda contra um
 // projeto do Supabase SÓ DE TESTE (cria e apaga contas), configurado no .env.test.local.

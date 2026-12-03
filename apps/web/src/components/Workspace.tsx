@@ -16,9 +16,9 @@ import {
   updateDiagnosis,
   updateServiceDone,
   updateUrgency,
-} from '../services'
-import type { NewServiceInput } from '../services'
-import type { Service, ServiceStatus, Urgency } from '../types'
+} from '@repairhub/shared'
+import type { NewServiceInput } from '@repairhub/shared'
+import type { Service, ServiceStatus, Urgency } from '@repairhub/shared'
 
 interface WorkspaceProps {
   client: SupabaseClient
