@@ -101,7 +101,7 @@ npm run verify     # roda lint, typecheck, build e testes em sequência
 
 O GitHub roda essas mesmas checagens (mais o `npm audit` e a revisão de dependências) em
 todo PR, e a `main` só aceita merge com todas verdes. Ver `.github/workflows/ci.yml` e
-`docs/semana8/ENTREGAVEL.md`.
+`docs/curso/semana8/ENTREGAVEL.md`.
 
 ## Estrutura
 
