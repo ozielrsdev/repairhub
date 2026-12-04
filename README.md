@@ -60,9 +60,10 @@ Assistências técnicas recebem equipamentos todo dia e controlam o atendimento 
 | Um CNPJ só pode ter uma conta | criar conta com um CNPJ já usado dá erro |
 | Cada assistência só lê e altera os próprios dados | uma assistência não vê nem altera os serviços de outra |
 
-As regras estão em `src/services.ts` e têm teste em `tests/services.test.ts`. A separação
-entre assistências é garantida no banco (Row Level Security, em `supabase/migrations/`) e
-tem teste em `tests/isolamento.test.ts`.
+As regras estão em `packages/shared/src/services.ts` e têm teste em
+`packages/shared/tests/services.test.ts`. A separação entre assistências é garantida no banco
+(Row Level Security, em `supabase/migrations/`) e tem teste em
+`apps/web/tests/isolamento.test.ts`.
 
 ## Como rodar
 
@@ -107,35 +108,38 @@ todo PR, e a `main` só aceita merge com todas verdes. Ver `.github/workflows/ci
 
 ```
 .
-|-- src/
-|   |-- services.ts            <- regras de negócio (cadastro, status, conta da assistência), sem tela
-|   |-- types.ts               <- o tipo Service e a lista de status
-|   |-- repository.ts          <- ler e salvar no banco (Supabase)
-|   |-- auth.ts                <- entrar, criar conta e sair, com mensagens em português
-|   |-- lib/supabase.ts        <- conexão com o Supabase (variáveis do .env.local)
-|   |-- App.tsx                <- mostra a tela de entrar ou o quadro, conforme o login
-|   |-- components/
-|   |   |-- AuthScreen.tsx     <- entrar e criar a conta da assistência
-|   |   |-- Workspace.tsx      <- o quadro da assistência: carrega, aplica as regras e salva
-|   |   |-- ServiceForm.tsx    <- formulário de cadastro
-|   |   |-- ui/                <- componentes do shadcn (gerados pelo CLI, evite editar)
-|   |   |-- Footer.tsx         <- rodapé: autoria, direitos e links do LinkedIn e GitHub
-|   |   |-- ServiceBadges.tsx  <- selos de status e de urgência (com ícone)
-|   |   |-- ServiceBoard.tsx   <- quadro Kanban: colunas por status e arrastar/soltar
-|   |   `-- ServiceCard.tsx    <- card de um serviço: resumo, detalhes, status e erros
-|   |-- index.css              <- tema do shadcn (cores claro/escuro) e Tailwind
-|   `-- main.tsx               <- ponto de entrada do React
-|-- supabase/migrations/       <- tabelas e Row Level Security (rodar no SQL Editor)
-|-- tests/
-|   |-- services.test.ts       <- testes das regras de negócio
-|   |-- repository.test.ts     <- conversão entre o banco e o app
-|   `-- isolamento.test.ts     <- uma assistência não lê nem altera dados de outra
-|-- docs/                      <- visão, plano, ADRs e entregas do curso
-|-- .claude/skills/            <- skills do Claude Code usadas no projeto (tdd, domain-modeling, nova-regra)
-|-- .claude/agents/            <- subagentes de revisão (sinais de IA, segurança)
-|-- GLOSSARY.md                <- os termos do domínio
-|-- CLAUDE.md                  <- contexto e regras pro agente de IA
-`-- package.json               <- dependências e comandos
+|-- apps/web/                      <- o front (React + Vite)
+|   |-- src/
+|   |   |-- repository.ts          <- ler e salvar no banco (Supabase)
+|   |   |-- auth.ts                <- entrar, criar conta e sair, com mensagens em português
+|   |   |-- lib/supabase.ts        <- conexão com o Supabase (variáveis do .env.local da raiz)
+|   |   |-- App.tsx                <- mostra a tela de entrar ou o quadro, conforme o login
+|   |   |-- components/
+|   |   |   |-- AuthScreen.tsx     <- entrar e criar a conta da assistência
+|   |   |   |-- Workspace.tsx      <- o quadro da assistência: carrega, aplica as regras e salva
+|   |   |   |-- ServiceForm.tsx    <- formulário de cadastro
+|   |   |   |-- ui/                <- componentes do shadcn (gerados pelo CLI, evite editar)
+|   |   |   |-- Footer.tsx         <- rodapé: autoria, direitos e links do LinkedIn e GitHub
+|   |   |   |-- ServiceBadges.tsx  <- selos de status e de urgência (com ícone)
+|   |   |   |-- ServiceBoard.tsx   <- quadro Kanban: colunas por status e arrastar/soltar
+|   |   |   `-- ServiceCard.tsx    <- card de um serviço: resumo, detalhes, status e erros
+|   |   |-- index.css              <- tema do shadcn (cores claro/escuro) e Tailwind
+|   |   `-- main.tsx               <- ponto de entrada do React
+|   `-- tests/
+|       |-- repository.test.ts     <- conversão entre o banco e o app
+|       `-- isolamento.test.ts     <- uma assistência não lê nem altera dados de outra
+|-- packages/shared/               <- usado pelo front e pelo back
+|   |-- src/services.ts            <- regras de negócio (cadastro, status, conta da assistência), sem tela
+|   |-- src/types.ts               <- o tipo Service e a lista de status
+|   `-- tests/services.test.ts     <- testes das regras de negócio
+|-- supabase/migrations/           <- tabelas e Row Level Security (rodar no SQL Editor)
+|-- docs/                          <- visão, plano, ADRs e entregas do curso (docs/curso/)
+|-- .claude/skills/                <- skills do Claude Code usadas no projeto (tdd, domain-modeling, nova-regra)
+|-- .claude/agents/                <- subagentes de revisão (sinais de IA, segurança)
+|-- GLOSSARY.md                    <- os termos do domínio
+|-- CLAUDE.md                      <- contexto e regras pro agente de IA
+|-- vercel.json                    <- build do monorepo na Vercel (saída em apps/web/dist)
+`-- package.json                   <- workspaces e comandos (rodar tudo da raiz)
 ```
 
 ## Tecnologias
@@ -144,7 +148,7 @@ todo PR, e a `main` só aceita merge com todas verdes. Ver `.github/workflows/ci
 - Vite (servidor de desenvolvimento e build)
 - Zod (validação do cadastro)
 - Supabase (banco Postgres, login e Row Level Security)
-- Tailwind CSS 4 + shadcn/ui (componentes em `src/components/ui/`, ícones lucide-react)
+- Tailwind CSS 4 + shadcn/ui (componentes em `apps/web/src/components/ui/`, ícones lucide-react)
 - Vitest (testes)
 - ESLint (padrão de código)
 

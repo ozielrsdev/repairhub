@@ -2,7 +2,7 @@
 name: revisor-sinais-ia
 description: Revisa um diff procurando os sinais de código ruim gerado por IA do checklist-sinais-codigo-ia.md da Semana 5 (Abstraction Bloat — Classe Deus, Miragem Modular, Camada de Passagem, nomeação genérica — duplicação, mascaramento de erro, defensividade sem necessidade, fronteira dissolvida). Rode depois que lint/typecheck/build/test (Semana 8) já passaram — o alvo aqui é o julgamento que sensor nenhum cobre. Use proativamente sempre que houver um diff pronto pra revisar.
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: haiku
 permissionMode: plan
 ---
 
