@@ -5,7 +5,7 @@
 - Em português, pra quem usa o sistema, não pra quem programa.
 - Dizem o que fazer, não só o que deu errado: "Preencha o diagnóstico antes de colocar o
   serviço Em manutenção", não "Diagnóstico inválido".
-- A regra lança `new Error(mensagem)` em `src/services.ts`. Quem mostra é a tela: o
+- A regra lança `new Error(mensagem)` em `packages/shared/src/services.ts`. Quem mostra é a tela: o
   `updateService` do `App.tsx` captura e devolve a mensagem pro componente.
 - Campo obrigatório no cadastro vira regra no schema do Zod (`newServiceSchema`), com a
   mensagem no `{ message: '...' }`.
@@ -14,9 +14,9 @@
 
 | o quê | onde |
 |---|---|
-| tipo do serviço (campo novo) | `src/types.ts` |
-| regra e validação | `src/services.ts` |
-| testes | `tests/services.test.ts`, num `describe` novo com o nome da regra |
+| tipo do serviço (campo novo) | `packages/shared/src/types.ts` |
+| regra e validação | `packages/shared/src/services.ts` |
+| testes | `packages/shared/tests/services.test.ts`, num `describe` novo com o nome da regra |
 | estado e handlers | `src/App.tsx`, sempre pelo `updateService` |
 | campo e erro na tela | `src/components/ServiceForm.tsx` (cadastro) ou `ServiceList.tsx` (card) |
 

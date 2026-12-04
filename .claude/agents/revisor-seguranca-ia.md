@@ -2,7 +2,7 @@
 name: revisor-seguranca-ia
 description: Revisa um diff gerado por agente contra os quatro riscos de segurança já instalados neste curso — prompt injection e improper output handling (Semana 4, OWASP LLM01/LLM05), supply chain de MCP de terceiros (Semana 4, OWASP LLM03) e package hallucination / slopsquatting (Semana 8). Use sempre que o PR tocar dependências, arquivo de configuração de tool/MCP, ou processar conteúdo vindo de fora do sistema (input de usuário, resposta de API, arquivo externo).
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: haiku
 permissionMode: plan
 ---
 
