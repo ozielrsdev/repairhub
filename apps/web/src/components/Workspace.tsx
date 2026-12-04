@@ -9,18 +9,28 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { signOut } from '../auth'
-import { insertService, loadAgency, loadServices, saveService } from '../repository'
+import {
+  insertService,
+  loadAgency,
+  loadBudgetItems,
+  loadServices,
+  loadStock,
+  saveBudget,
+  saveService,
+  saveStockPart,
+} from '../repository'
 import type { Agency } from '../repository'
 import {
+  applyBudget,
   changeStatus,
   createService,
   filterByClient,
-  updateBudget,
   updateDiagnosis,
   updateServiceDone,
   updateUrgency,
+  withdrawStock,
 } from '@repairhub/shared'
-import type { NewServiceInput, Service, ServiceStatus, Urgency } from '@repairhub/shared'
+import type { BudgetItem, NewServiceInput, Service, ServiceStatus, Urgency } from '@repairhub/shared'
 
 const PAGES = [
   { id: 'servicos', label: 'Serviços' },
@@ -46,14 +56,16 @@ function Workspace({ client }: WorkspaceProps) {
   // Última lista salva. Duas mudanças seguidas (ex.: diagnóstico e depois status) leem
   // daqui, porque o estado do React só atualiza no próximo render.
   const latestServices = useRef<Service[]>([])
+  const [budgetItems, setBudgetItems] = useState<Record<string, BudgetItem[]>>({})
 
   useEffect(() => {
     let active = true
 
-    Promise.all([loadAgency(client), loadServices(client)])
-      .then(([loadedAgency, loadedServices]) => {
+    Promise.all([loadAgency(client), loadServices(client), loadBudgetItems(client)])
+      .then(([loadedAgency, loadedServices, loadedItems]) => {
         if (active) {
           setAgency(loadedAgency)
+          setBudgetItems(loadedItems)
           latestServices.current = loadedServices
           setServices(loadedServices)
         }
@@ -94,7 +106,23 @@ function Workspace({ client }: WorkspaceProps) {
 
     try {
       const updated = update(service)
+
+      // Ao concluir, dá baixa no estoque das peças que saíram dele. Confere antes de salvar:
+      // se faltar peça, a OS não é concluída.
+      let stockChanges: Awaited<ReturnType<typeof loadStock>> = []
+      if (updated.status === 'Concluído' && service.status !== 'Concluído') {
+        const items = budgetItems[id] ?? []
+        if (items.some((item) => item.kind === 'part' && item.source === 'estoque')) {
+          const stock = await loadStock(client)
+          const after = withdrawStock(stock, items)
+          stockChanges = after.filter((part, index) => part.quantity !== stock[index].quantity)
+        }
+      }
+
       await saveService(client, updated)
+      for (const part of stockChanges) {
+        await saveStockPart(client, part)
+      }
       latestServices.current = latestServices.current.map((item) => (item.id === id ? updated : item))
       setServices(latestServices.current)
       return null
@@ -115,8 +143,21 @@ function Workspace({ client }: WorkspaceProps) {
     return updateService(id, (service) => updateServiceDone(service, serviceDone))
   }
 
-  function handleBudgetChange(id: string, budget: number) {
-    return updateService(id, (service) => updateBudget(service, budget))
+  async function handleBudgetSave(id: string, items: BudgetItem[]): Promise<string | null> {
+    const service = latestServices.current.find((item) => item.id === id)
+    if (!service || !agency) {
+      return 'Serviço não encontrado'
+    }
+    try {
+      const { service: updated, summary } = applyBudget(service, items, agency.taxPercent)
+      await saveBudget(client, id, items, summary)
+      latestServices.current = latestServices.current.map((item) => (item.id === id ? updated : item))
+      setServices(latestServices.current)
+      setBudgetItems((current) => ({ ...current, [id]: items }))
+      return null
+    } catch (error) {
+      return (error as Error).message
+    }
   }
 
   function handleUrgencyChange(id: string, urgency: Urgency) {
@@ -194,12 +235,15 @@ function Workspace({ client }: WorkspaceProps) {
               </p>
             )}
             <ServiceBoard
+              client={client}
               services={visibleServices}
+              budgetItems={budgetItems}
+              taxPercent={agency?.taxPercent ?? 0}
               onStatusChange={handleStatusChange}
               onDiagnosisChange={handleDiagnosisChange}
               onServiceDoneChange={handleServiceDoneChange}
               onUrgencyChange={handleUrgencyChange}
-              onBudgetChange={handleBudgetChange}
+              onBudgetSave={handleBudgetSave}
             />
           </section>
         </main>

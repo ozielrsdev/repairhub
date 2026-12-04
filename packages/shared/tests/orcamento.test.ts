@@ -4,12 +4,14 @@ import {
   createCatalogService,
   createStockPart,
   parseBudgetItems,
+  applyBudget,
   calculateBudget,
   choosePartSource,
   servicePrice,
   suggestedPrice,
   validateTaxPercent,
   withdrawStock,
+  createService,
 } from '../src/services'
 import type { BudgetItem, CatalogService, StockPart, StoreOffer } from '../src/types'
 
@@ -278,5 +280,35 @@ describe('[ORC-05] itens do orçamento vindos de fora', () => {
     expect(() => parseBudgetItems([{ kind: 'part', name: 'SSD', quantity: -1 }])).toThrow(
       'Itens do orçamento em formato inválido',
     )
+  })
+})
+
+describe('[ORC-11] aplicar o orçamento na OS', () => {
+  const os = createService({ client: 'Padaria', equipment: 'PC', problem: 'Lento' })
+  const itens: BudgetItem[] = [
+    { kind: 'service', name: 'Limpeza interna', price: 112.34, suppliesCost: 8 },
+    { kind: 'part', name: 'SSD 240GB', quantity: 1, unitCost: 139, source: 'loja', store: 'Loja B' },
+  ]
+
+  test('o valor do orçamento da OS vira o total calculado', () => {
+    expect(applyBudget(os, itens, 6).service.budget).toBe(251.34)
+  })
+
+  test('devolve o resumo para gravar junto (total, custos, imposto, lucro)', () => {
+    expect(applyBudget(os, itens, 6).summary).toEqual({
+      total: 251.34,
+      costs: 147,
+      tax: 15.08,
+      profit: 89.26,
+    })
+  })
+
+  test('não muda o orçamento de OS concluída', () => {
+    const concluida = { ...os, status: 'Concluído' as const }
+    expect(() => applyBudget(concluida, itens, 6)).toThrow('Serviço concluído não pode ter o orçamento alterado')
+  })
+
+  test('recusa orçamento sem itens', () => {
+    expect(() => applyBudget(os, [], 6)).toThrow('Escolha pelo menos um serviço ou peça')
   })
 })

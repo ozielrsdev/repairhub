@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { parseBudgetItems } from '@repairhub/shared'
 import type {
   BudgetItem,
+  BudgetSummary,
   CatalogService,
   Service,
   ServiceStatus,
@@ -305,13 +306,25 @@ export async function loadBudgetItems(client: SupabaseClient): Promise<Record<st
   return Object.fromEntries(data.map((row) => [row.id, parseBudgetItems(row.itens_orcamento)]))
 }
 
-export async function saveBudgetItems(
+// Grava os itens e o resumo do orçamento (já calculados por applyBudget em services.ts).
+export async function saveBudget(
   client: SupabaseClient,
   serviceId: string,
   items: BudgetItem[],
+  summary: BudgetSummary,
 ): Promise<void> {
   await mustAffect(
-    client.from('ordens_servico').update({ itens_orcamento: items }).eq('id', serviceId).select('id'),
+    client
+      .from('ordens_servico')
+      .update({
+        itens_orcamento: items,
+        orcamento: summary.total,
+        custos_orcamento: summary.costs,
+        imposto_orcamento: summary.tax,
+        lucro_orcamento: summary.profit,
+      })
+      .eq('id', serviceId)
+      .select('id'),
     'Serviço não encontrado',
   )
 }

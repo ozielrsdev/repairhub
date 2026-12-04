@@ -420,3 +420,17 @@ export function parseBudgetItems(data: unknown): BudgetItem[] {
   }
   return result.data
 }
+
+// Aplica o orçamento na OS: o valor do orçamento vira o total calculado. O resumo volta
+// junto para ser gravado no banco: o orçamento salvo não muda se o catálogo mudar depois.
+export function applyBudget(
+  service: Service,
+  items: BudgetItem[],
+  taxPercent: number,
+): { service: Service; summary: BudgetSummary } {
+  if (service.status === 'Concluído') {
+    throw new Error('Serviço concluído não pode ter o orçamento alterado')
+  }
+  const summary = calculateBudget(items, taxPercent)
+  return { service: updateBudget(service, summary.total), summary }
+}

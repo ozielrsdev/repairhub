@@ -3,18 +3,23 @@ import type { DragEvent } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { SERVICE_STATUSES, allowedStatuses, countByStatus, sortByUrgency } from '@repairhub/shared'
-import type { Service, ServiceStatus, Urgency } from '@repairhub/shared'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { BudgetItem, Service, ServiceStatus, Urgency } from '@repairhub/shared'
 import { StatusBadge } from './ServiceBadges'
 import ServiceCard from './ServiceCard'
 import TextDialog from './TextDialog'
+import BudgetDialog from './BudgetDialog'
 
 interface ServiceBoardProps {
+  client: SupabaseClient
   services: Service[]
+  budgetItems: Record<string, BudgetItem[]>
+  taxPercent: number
   onStatusChange: (id: string, status: ServiceStatus) => Promise<string | null>
   onDiagnosisChange: (id: string, diagnosis: string) => Promise<string | null>
   onServiceDoneChange: (id: string, serviceDone: string) => Promise<string | null>
   onUrgencyChange: (id: string, urgency: Urgency) => Promise<string | null>
-  onBudgetChange: (id: string, budget: number) => Promise<string | null>
+  onBudgetSave: (id: string, items: BudgetItem[]) => Promise<string | null>
 }
 
 // Campo aberto no modal. `thenStatus` é o status que a pessoa tentou e que depende do campo.
@@ -24,28 +29,30 @@ interface Editing {
   thenStatus?: ServiceStatus
 }
 
-function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
-  const next = { ...record }
-  delete next[key]
-  return next
+// OS com o orçamento aberto. `thenStatus` é o status que a pessoa tentou e que depende dele.
+interface BudgetEditing {
+  id: string
+  thenStatus?: ServiceStatus
 }
 
 // O estado dos cards fica aqui, e não em cada card, porque o card é recriado quando muda
 // de coluna: assim o orçamento não salvo e os detalhes abertos sobrevivem à mudança de status.
 function ServiceBoard({
+  client,
   services,
+  budgetItems,
+  taxPercent,
   onStatusChange,
   onDiagnosisChange,
   onServiceDoneChange,
   onUrgencyChange,
-  onBudgetChange,
+  onBudgetSave,
 }: ServiceBoardProps) {
   const [errors, setErrors] = useState<Record<string, string | null>>({})
-  // Orçamento digitado e ainda não salvo, por serviço.
-  const [budgetDrafts, setBudgetDrafts] = useState<Record<string, string>>({})
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
+  const [budgetFor, setBudgetFor] = useState<BudgetEditing | null>(null)
 
   const draggingService = services.find((service) => service.id === draggingId)
   const dropTargets = draggingService ? allowedStatuses(draggingService) : []
@@ -57,6 +64,10 @@ function ServiceBoard({
     const service = services.find((item) => item.id === id)
     if (service?.status === 'Em análise' && status === 'Em manutenção' && !service.diagnosis.trim()) {
       setEditing({ id, field: 'diagnosis', thenStatus: status })
+      return
+    }
+    if (service?.status === 'Em análise' && status === 'Em manutenção' && service.budget === null) {
+      setBudgetFor({ id, thenStatus: status })
       return
     }
     if (service?.status === 'Em manutenção' && status === 'Concluído' && !service.serviceDone.trim()) {
@@ -91,23 +102,33 @@ function ServiceBoard({
 
     setErrors((current) => ({ ...current, [id]: null }))
     if (thenStatus) {
+      // Em manutenção também exige orçamento: abre o modal dele antes de mudar o status.
+      if (services.find((service) => service.id === id)?.budget === null) {
+        setBudgetFor({ id, thenStatus })
+      } else {
+        await applyStatusChange(id, thenStatus)
+      }
+    }
+    return null
+  }
+
+  async function handleSaveBudget(items: BudgetItem[]): Promise<string | null> {
+    if (!budgetFor) {
+      return null
+    }
+    const { id, thenStatus } = budgetFor
+    const result = await onBudgetSave(id, items)
+    if (result) {
+      return result
+    }
+    setErrors((current) => ({ ...current, [id]: null }))
+    if (thenStatus) {
       await applyStatusChange(id, thenStatus)
     }
     return null
   }
 
   const editingService = editing ? services.find((service) => service.id === editing.id) : undefined
-
-  // Campo vazio vira NaN, e a regra do updateBudget recusa com a mensagem de valor inválido.
-  async function handleSaveBudget(id: string, budget: string) {
-    const value = budget.trim() === '' ? Number.NaN : Number(budget.replace(',', '.'))
-    const result = await onBudgetChange(id, value)
-    setErrors((current) => ({ ...current, [id]: result }))
-
-    if (!result) {
-      setBudgetDrafts((current) => withoutKey(current, id))
-    }
-  }
 
   async function handleUrgencyChange(id: string, urgency: Urgency) {
     const result = await onUrgencyChange(id, urgency)
@@ -177,14 +198,10 @@ function ServiceBoard({
                     error={errors[service.id] ?? null}
                     expanded={expanded[service.id] ?? false}
                     dragging={service.id === draggingId}
-                    budgetDraft={budgetDrafts[service.id] ?? (service.budget === null ? '' : String(service.budget))}
                     onToggleExpanded={() =>
                       setExpanded((current) => ({ ...current, [service.id]: !current[service.id] }))
                     }
-                    onBudgetDraftChange={(text) =>
-                      setBudgetDrafts((current) => ({ ...current, [service.id]: text }))
-                    }
-                    onSaveBudget={(text) => handleSaveBudget(service.id, text)}
+                    onEditBudget={() => setBudgetFor({ id: service.id })}
                     onEditDiagnosis={() => setEditing({ id: service.id, field: 'diagnosis' })}
                     onEditServiceDone={() => setEditing({ id: service.id, field: 'serviceDone' })}
                     onStatusChange={(newStatus) => handleStatusChange(service.id, newStatus)}
@@ -198,6 +215,16 @@ function ServiceBoard({
           </section>
         )
       })}
+
+      <BudgetDialog
+        client={client}
+        service={budgetFor ? services.find((service) => service.id === budgetFor.id) : undefined}
+        initialItems={budgetFor ? (budgetItems[budgetFor.id] ?? []) : []}
+        taxPercent={taxPercent}
+        saveLabel={budgetFor?.thenStatus ? 'Salvar e colocar Em manutenção' : 'Salvar orçamento'}
+        onSave={handleSaveBudget}
+        onClose={() => setBudgetFor(null)}
+      />
 
       <TextDialog
         open={editingService !== undefined}

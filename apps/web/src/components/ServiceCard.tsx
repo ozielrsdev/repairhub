@@ -3,7 +3,6 @@ import { ChevronDownIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SERVICE_STATUSES, URGENCY_LEVELS } from '@repairhub/shared'
@@ -15,10 +14,8 @@ interface ServiceCardProps {
   error: string | null
   expanded: boolean
   dragging: boolean
-  budgetDraft: string
   onToggleExpanded: () => void
-  onBudgetDraftChange: (text: string) => void
-  onSaveBudget: (text: string) => void
+  onEditBudget: () => void
   onEditDiagnosis: () => void
   onEditServiceDone: () => void
   onStatusChange: (status: ServiceStatus) => void
@@ -103,10 +100,8 @@ function ServiceCard({
   error,
   expanded,
   dragging,
-  budgetDraft,
   onToggleExpanded,
-  onBudgetDraftChange,
-  onSaveBudget,
+  onEditBudget,
   onEditDiagnosis,
   onEditServiceDone,
   onStatusChange,
@@ -120,7 +115,6 @@ function ServiceCard({
     onDragStart()
   }
 
-  const budgetId = `budget-${service.id}`
   const urgencyId = `urgency-${service.id}`
   const statusId = `status-${service.id}`
 
@@ -171,26 +165,15 @@ function ServiceCard({
               />
 
               <div className="grid gap-2">
-                <Label htmlFor={budgetId}>Orçamento (R$)</Label>
-                <Input
-                  id={budgetId}
-                  type="number"
-                  inputMode="decimal"
-                  min="0.01"
-                  step="0.01"
-                  value={budgetDraft}
-                  onChange={(event) => onBudgetDraftChange(event.target.value)}
-                  placeholder="Ex: 150"
-                />
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="justify-self-start"
-                  disabled={budgetDraft === (service.budget === null ? '' : String(service.budget))}
-                  onClick={() => onSaveBudget(budgetDraft)}
-                >
-                  Salvar orçamento
-                </Button>
+                <span className="text-sm font-medium">Orçamento</span>
+                <p className={cn('text-sm tabular-nums', service.budget === null && 'text-muted-foreground italic')}>
+                  {service.budget === null ? 'Ainda não montado' : formatBudget(service.budget)}
+                </p>
+                {service.status !== 'Concluído' && (
+                  <Button variant="secondary" size="sm" className="justify-self-start" onClick={onEditBudget}>
+                    {service.budget === null ? 'Montar orçamento' : 'Editar orçamento'}
+                  </Button>
+                )}
               </div>
 
               <TextField
