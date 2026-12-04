@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PlusIcon, SparklesIcon, XIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -64,6 +64,15 @@ function BudgetForm({
   const [saving, setSaving] = useState(false)
   const [suggesting, setSuggesting] = useState(false)
   const [justificativa, setJustificativa] = useState<string | null>(null)
+  // Vira true quando o dono mexe nos itens; aí a sugestão automática não sobrescreve.
+  const touched = useRef(false)
+
+  // Orçamento novo com diagnóstico: a IA sugere sozinha ao abrir. Editar um salvo não gasta tokens.
+  const autoSuggest = useEffectEvent((loadedCatalog: CatalogService[], isActive: () => boolean) => {
+    if (initialItems.length === 0 && service.diagnosis && loadedCatalog.length > 0) {
+      void runSuggestion(isActive, false)
+    }
+  })
 
   useEffect(() => {
     let active = true
@@ -73,6 +82,7 @@ function BudgetForm({
           setCatalog(loadedCatalog)
           setStock(loadedStock)
           setOffers(loadedOffers)
+          autoSuggest(loadedCatalog, () => active)
         }
       })
       .catch((loadError: Error) => active && setError(loadError.message))
@@ -88,6 +98,7 @@ function BudgetForm({
   )
 
   function toggleService(catalogService: CatalogService, checked: boolean) {
+    touched.current = true
     setItems((current) =>
       checked
         ? [
@@ -106,6 +117,7 @@ function BudgetForm({
   function addPart() {
     try {
       const part = choosePartSource(partName, parseNumber(partQuantity), stock, offers)
+      touched.current = true
       setItems((current) => [...current.filter((item) => !(item.kind === 'part' && item.name === part.name)), part])
       setPartName('')
       setPartQuantity('1')
@@ -116,17 +128,19 @@ function BudgetForm({
   }
 
   // A IA escolhe os itens pelo diagnóstico; o dono confere nas caixas e ajusta sem gastar tokens.
-  async function handleSuggest() {
+  // replace=false (automática): se o dono já mexeu, a resposta é ignorada. Modal fechado também.
+  async function runSuggestion(isActive: () => boolean, replace: boolean) {
     setSuggesting(true)
     setError(null)
     try {
       const suggestion = await suggestBudget(client, service.id)
+      if (!isActive() || (!replace && touched.current)) return
       setItems(suggestion.items)
       setJustificativa(suggestion.justificativa)
     } catch (suggestError) {
-      setError((suggestError as Error).message)
+      if (isActive()) setError((suggestError as Error).message)
     } finally {
-      setSuggesting(false)
+      if (isActive()) setSuggesting(false)
     }
   }
 
@@ -156,16 +170,20 @@ function BudgetForm({
       <div className="grid gap-2 rounded-lg border border-dashed p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            {service.diagnosis ? 'A IA lê o diagnóstico e marca os itens. Você confere.' : 'Escreva o diagnóstico para pedir uma sugestão.'}
+            {!service.diagnosis
+              ? 'Escreva o diagnóstico para pedir uma sugestão.'
+              : suggesting
+                ? 'A IA está montando o orçamento…'
+                : 'A IA lê o diagnóstico e marca os itens. Você confere.'}
           </p>
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => void handleSuggest()}
+            onClick={() => void runSuggestion(() => true, true)}
             disabled={suggesting || !service.diagnosis || catalog === null || catalog.length === 0}
           >
             <SparklesIcon data-icon="inline-start" />
-            {suggesting ? 'Pensando…' : 'Sugerir com IA'}
+            {suggesting ? 'Pensando…' : justificativa ? 'Sugerir de novo' : 'Sugerir com IA'}
           </Button>
         </div>
         {justificativa && (
@@ -231,7 +249,10 @@ function BudgetForm({
                   variant="ghost"
                   size="icon-xs"
                   aria-label={`Tirar ${part.name}`}
-                  onClick={() => setItems((current) => current.filter((item) => item !== part))}
+                  onClick={() => {
+                    touched.current = true
+                    setItems((current) => current.filter((item) => item !== part))
+                  }}
                 >
                   <XIcon />
                 </Button>
