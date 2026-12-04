@@ -20,12 +20,17 @@ import type { BudgetItem, CatalogService, Service, StockPart, StoreOffer } from 
 import { loadCatalog, loadOffers, loadStock } from '../repository'
 import { formatMoney, parseNumber } from '../lib/format'
 import { suggestBudget } from '../lib/ia'
+import type { BudgetSuggestion } from '../lib/ia'
+
+// Sugestão da IA pedida antes de abrir o modal, ou o erro dela.
+export type BudgetPrefill = BudgetSuggestion | { erro: string }
 import ErrorMessage from './ErrorMessage'
 
 interface BudgetDialogProps {
   client: SupabaseClient
   service: Service | undefined
   initialItems: BudgetItem[]
+  prefill?: BudgetPrefill
   taxPercent: number
   saveLabel: string
   // Devolve a mensagem de erro, ou null se salvou. Com erro, o modal continua aberto.
@@ -49,6 +54,7 @@ function BudgetForm({
   client,
   service,
   initialItems,
+  prefill,
   taxPercent,
   saveLabel,
   onSave,
@@ -57,19 +63,22 @@ function BudgetForm({
   const [catalog, setCatalog] = useState<CatalogService[] | null>(null)
   const [stock, setStock] = useState<StockPart[]>([])
   const [offers, setOffers] = useState<StoreOffer[]>([])
-  const [items, setItems] = useState<BudgetItem[]>(initialItems)
+  const [items, setItems] = useState<BudgetItem[]>(prefill && 'items' in prefill ? prefill.items : initialItems)
   const [partName, setPartName] = useState('')
   const [partQuantity, setPartQuantity] = useState('1')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(prefill && 'erro' in prefill ? prefill.erro : null)
   const [saving, setSaving] = useState(false)
   const [suggesting, setSuggesting] = useState(false)
-  const [justificativa, setJustificativa] = useState<string | null>(null)
+  const [justificativa, setJustificativa] = useState<string | null>(
+    prefill && 'justificativa' in prefill ? prefill.justificativa : null,
+  )
   // Vira true quando o dono mexe nos itens; aí a sugestão automática não sobrescreve.
   const touched = useRef(false)
 
-  // Orçamento novo com diagnóstico: a IA sugere sozinha ao abrir. Editar um salvo não gasta tokens.
+  // Orçamento novo com diagnóstico: a IA sugere sozinha ao abrir. Editar um salvo não gasta
+  // tokens, e com `prefill` a sugestão (ou o erro) já veio pronta.
   const autoSuggest = useEffectEvent((loadedCatalog: CatalogService[], isActive: () => boolean) => {
-    if (initialItems.length === 0 && service.diagnosis && loadedCatalog.length > 0) {
+    if (!prefill && initialItems.length === 0 && service.diagnosis && loadedCatalog.length > 0) {
       void runSuggestion(isActive, false)
     }
   })
