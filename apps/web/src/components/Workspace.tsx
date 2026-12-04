@@ -3,6 +3,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { LogOutIcon } from 'lucide-react'
 import ServiceForm from './ServiceForm'
 import ServiceBoard from './ServiceBoard'
+import CatalogPage from './CatalogPage'
+import StockPage from './StockPage'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { signOut } from '../auth'
@@ -19,6 +22,14 @@ import {
 } from '@repairhub/shared'
 import type { NewServiceInput, Service, ServiceStatus, Urgency } from '@repairhub/shared'
 
+const PAGES = [
+  { id: 'servicos', label: 'Serviços' },
+  { id: 'catalogo', label: 'Catálogo' },
+  { id: 'estoque', label: 'Estoque e lojas' },
+] as const
+
+type Page = (typeof PAGES)[number]['id']
+
 interface WorkspaceProps {
   client: SupabaseClient
 }
@@ -31,6 +42,7 @@ function Workspace({ client }: WorkspaceProps) {
   const [services, setServices] = useState<Service[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [clientQuery, setClientQuery] = useState('')
+  const [page, setPage] = useState<Page>('servicos')
   // Última lista salva. Duas mudanças seguidas (ex.: diagnóstico e depois status) leem
   // daqui, porque o estado do React só atualiza no próximo render.
   const latestServices = useRef<Service[]>([])
@@ -124,6 +136,25 @@ function Workspace({ client }: WorkspaceProps) {
         </Button>
       </header>
 
+      <nav aria-label="Seções" className="-mt-4 flex gap-1 overflow-x-auto border-b">
+        {PAGES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-current={page === item.id ? 'page' : undefined}
+            onClick={() => setPage(item.id)}
+            className={cn(
+              '-mb-px border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
+              page === item.id
+                ? 'border-primary text-foreground'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
       {loadError ? (
         <p
           className="form-error rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
@@ -131,6 +162,14 @@ function Workspace({ client }: WorkspaceProps) {
         >
           {loadError}
         </p>
+      ) : page === 'catalogo' ? (
+        <main className="flex-1">
+          <CatalogPage client={client} />
+        </main>
+      ) : page === 'estoque' ? (
+        <main className="flex-1">
+          <StockPage client={client} />
+        </main>
       ) : (
         <main className="flex flex-1 flex-col gap-10">
           <ServiceForm onAddService={handleAddService} />

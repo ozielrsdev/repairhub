@@ -342,3 +342,81 @@ export function withdrawStock(stock: StockPart[], items: BudgetItem[]): StockPar
     return used === 0 ? part : { ...part, quantity: part.quantity - used }
   })
 }
+
+export function validateTaxPercent(taxPercent: number): number {
+  checkTax(taxPercent)
+  return taxPercent
+}
+
+const NEGATIVE_COST_ERROR = 'Mão de obra e insumos não podem ser negativos'
+
+const catalogServiceSchema = z.object({
+  name: z.string().trim().min(1, { message: 'Nome do serviço é obrigatório' }),
+  laborCost: z.number({ message: NEGATIVE_COST_ERROR }).min(0, { message: NEGATIVE_COST_ERROR }),
+  suppliesCost: z.number({ message: NEGATIVE_COST_ERROR }).min(0, { message: NEGATIVE_COST_ERROR }),
+  marginPercent: z
+    .number({ message: 'A margem não pode ser negativa' })
+    .min(0, { message: 'A margem não pode ser negativa' }),
+  fixedPrice: z
+    .number({ message: 'O preço fixo precisa ser maior que zero' })
+    .positive({ message: 'O preço fixo precisa ser maior que zero' })
+    .nullable()
+    .default(null),
+})
+
+export type CatalogServiceInput = z.input<typeof catalogServiceSchema>
+
+// Serviço novo do catálogo, ou os dados editados de um que já existe (passe o id).
+export function createCatalogService(input: CatalogServiceInput, id?: string): CatalogService {
+  const result = catalogServiceSchema.safeParse(input)
+  if (!result.success) {
+    throw new Error(result.error.issues[0].message)
+  }
+  return { id: id ?? crypto.randomUUID(), ...result.data }
+}
+
+const QUANTITY_ERROR = 'A quantidade precisa ser um número inteiro, 0 ou mais'
+
+const stockPartSchema = z.object({
+  name: z.string().trim().min(1, { message: 'Nome da peça é obrigatório' }),
+  quantity: z.number({ message: QUANTITY_ERROR }).int({ message: QUANTITY_ERROR }).min(0, { message: QUANTITY_ERROR }),
+  unitCost: z
+    .number({ message: 'O custo não pode ser negativo' })
+    .min(0, { message: 'O custo não pode ser negativo' }),
+})
+
+export type StockPartInput = z.input<typeof stockPartSchema>
+
+export function createStockPart(input: StockPartInput, id?: string): StockPart {
+  const result = stockPartSchema.safeParse(input)
+  if (!result.success) {
+    throw new Error(result.error.issues[0].message)
+  }
+  return { id: id ?? crypto.randomUUID(), ...result.data }
+}
+
+// Itens do orçamento vindos de fora do código (banco ou IA): valida o formato com Zod.
+const budgetItemSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('service'),
+    name: z.string().min(1),
+    price: z.number().nonnegative(),
+    suppliesCost: z.number().nonnegative(),
+  }),
+  z.object({
+    kind: z.literal('part'),
+    name: z.string().min(1),
+    quantity: z.number().int().positive(),
+    unitCost: z.number().nonnegative(),
+    source: z.enum(['estoque', 'loja']),
+    store: z.string().optional(),
+  }),
+])
+
+export function parseBudgetItems(data: unknown): BudgetItem[] {
+  const result = z.array(budgetItemSchema).safeParse(data)
+  if (!result.success) {
+    throw new Error('Itens do orçamento em formato inválido')
+  }
+  return result.data
+}

@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import {
   bestOffer,
+  createCatalogService,
+  createStockPart,
+  parseBudgetItems,
   calculateBudget,
   choosePartSource,
   servicePrice,
   suggestedPrice,
+  validateTaxPercent,
   withdrawStock,
 } from '../src/services'
 import type { BudgetItem, CatalogService, StockPart, StoreOffer } from '../src/types'
@@ -174,6 +178,105 @@ describe('[ORC-06] baixa no estoque ao concluir', () => {
     ]
     expect(() => withdrawStock([ssdEstoque], usadas)).toThrow(
       'Estoque insuficiente de SSD 240GB: tem 2, precisa de 3',
+    )
+  })
+})
+
+describe('[ORC-08] cadastro no catálogo', () => {
+  const entrada = { name: ' Limpeza interna ', laborCost: 60, suppliesCost: 8, marginPercent: 20 }
+
+  test('cria com id, nome limpo e sem preço fixo', () => {
+    const servico = createCatalogService(entrada)
+    expect(servico.id).toBeTruthy()
+    expect(servico.name).toBe('Limpeza interna')
+    expect(servico.fixedPrice).toBeNull()
+  })
+
+  test('aceita preço fixo maior que zero', () => {
+    expect(createCatalogService({ ...entrada, fixedPrice: 100 }).fixedPrice).toBe(100)
+  })
+
+  test('recusa nome vazio', () => {
+    expect(() => createCatalogService({ ...entrada, name: '  ' })).toThrow('Nome do serviço é obrigatório')
+  })
+
+  test('recusa mão de obra negativa', () => {
+    expect(() => createCatalogService({ ...entrada, laborCost: -1 })).toThrow(
+      'Mão de obra e insumos não podem ser negativos',
+    )
+  })
+
+  test('recusa margem negativa', () => {
+    expect(() => createCatalogService({ ...entrada, marginPercent: -1 })).toThrow(
+      'A margem não pode ser negativa',
+    )
+  })
+
+  test('recusa preço fixo zero ou negativo', () => {
+    expect(() => createCatalogService({ ...entrada, fixedPrice: 0 })).toThrow(
+      'O preço fixo precisa ser maior que zero',
+    )
+  })
+})
+
+describe('[ORC-09] cadastro no estoque', () => {
+  test('cria a peça com id e nome limpo', () => {
+    const peca = createStockPart({ name: ' SSD 240GB ', quantity: 2, unitCost: 140 })
+    expect(peca.id).toBeTruthy()
+    expect(peca.name).toBe('SSD 240GB')
+  })
+
+  test('aceita quantidade zero (peça em falta)', () => {
+    expect(createStockPart({ name: 'Fonte 500W', quantity: 0, unitCost: 190 }).quantity).toBe(0)
+  })
+
+  test('recusa quantidade negativa ou quebrada', () => {
+    expect(() => createStockPart({ name: 'SSD', quantity: -1, unitCost: 1 })).toThrow(
+      'A quantidade precisa ser um número inteiro, 0 ou mais',
+    )
+    expect(() => createStockPart({ name: 'SSD', quantity: 1.5, unitCost: 1 })).toThrow(
+      'A quantidade precisa ser um número inteiro, 0 ou mais',
+    )
+  })
+
+  test('recusa custo negativo', () => {
+    expect(() => createStockPart({ name: 'SSD', quantity: 1, unitCost: -1 })).toThrow(
+      'O custo não pode ser negativo',
+    )
+  })
+
+  test('recusa nome vazio', () => {
+    expect(() => createStockPart({ name: '', quantity: 1, unitCost: 1 })).toThrow(
+      'Nome da peça é obrigatório',
+    )
+  })
+})
+
+describe('[ORC-10] imposto da assistência', () => {
+  test('aceita de 0% a 99%', () => {
+    expect(validateTaxPercent(0)).toBe(0)
+    expect(validateTaxPercent(6)).toBe(6)
+  })
+
+  test('recusa 100% ou mais, negativo ou vazio', () => {
+    for (const valor of [100, -1, Number.NaN]) {
+      expect(() => validateTaxPercent(valor)).toThrow('O imposto precisa estar entre 0% e 99%')
+    }
+  })
+})
+
+describe('[ORC-05] itens do orçamento vindos de fora', () => {
+  test('aceita serviços e peças no formato certo', () => {
+    const itens = [
+      { kind: 'service', name: 'Limpeza interna', price: 112.34, suppliesCost: 8 },
+      { kind: 'part', name: 'SSD 240GB', quantity: 1, unitCost: 139, source: 'loja', store: 'Loja B' },
+    ]
+    expect(parseBudgetItems(itens)).toEqual(itens)
+  })
+
+  test('recusa item com formato errado', () => {
+    expect(() => parseBudgetItems([{ kind: 'part', name: 'SSD', quantity: -1 }])).toThrow(
+      'Itens do orçamento em formato inválido',
     )
   })
 })

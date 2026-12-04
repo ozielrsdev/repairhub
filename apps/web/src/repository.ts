@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { parseBudgetItems } from '@repairhub/shared'
 import type {
+  BudgetItem,
   CatalogService,
   Service,
   ServiceStatus,
@@ -284,4 +286,32 @@ export async function loadSampleData(client: SupabaseClient): Promise<void> {
         : SAVE_ERROR,
     )
   }
+}
+
+// Imposto da assistência do dono logado (o Row Level Security só deixa alterar a dele).
+export async function saveTaxPercent(client: SupabaseClient, taxPercent: number): Promise<void> {
+  await mustAffect(
+    client.from('assistencias').update({ imposto_percent: taxPercent }).not('id', 'is', null).select('id'),
+    'Assistência não encontrada',
+  )
+}
+
+// Itens do orçamento de cada OS, por id. Validados com Zod ao sair do banco.
+export async function loadBudgetItems(client: SupabaseClient): Promise<Record<string, BudgetItem[]>> {
+  const { data, error } = await client.from('ordens_servico').select('id, itens_orcamento')
+  if (error) {
+    throw new Error(LOAD_ERROR)
+  }
+  return Object.fromEntries(data.map((row) => [row.id, parseBudgetItems(row.itens_orcamento)]))
+}
+
+export async function saveBudgetItems(
+  client: SupabaseClient,
+  serviceId: string,
+  items: BudgetItem[],
+): Promise<void> {
+  await mustAffect(
+    client.from('ordens_servico').update({ itens_orcamento: items }).eq('id', serviceId).select('id'),
+    'Serviço não encontrado',
+  )
 }
