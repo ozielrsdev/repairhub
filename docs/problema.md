@@ -9,10 +9,12 @@ app **Infor+** (Android e iOS).
 ## A dor
 
 1. **Os relatórios são pagos.** Relatórios de pedidos, vendas, serviços e finanças só
-   existem no plano pago: R$ 16,90/mês ou R$ 89,90/semestre.
+   existem no plano pago: R$ 16,90/mês ou R$ 89,90/semestre
+   ([print](evidencias/infor-paywall.jpg)).
 2. **Mesmo pagando, não dá para saber qual serviço rende mais.** O faturamento mostra o
-   valor total e os clientes. Para saber o que foi feito, é preciso abrir pedido por
-   pedido e somar à mão.
+   valor total e os clientes. Na lista, cada pedido aparece só com número, cliente,
+   valor e a etiqueta "Serviço" ([print](evidencias/infor-pedidos.jpg)). Para saber o
+   que foi feito, é preciso abrir pedido por pedido e somar à mão.
 3. **Não há visão de andamento.** Sem um quadro (Kanban), fica difícil ver em que etapa
    cada aparelho está.
 
