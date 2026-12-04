@@ -6,8 +6,8 @@ name: CI
 on:
   push:
     branches: [main]
+  # Todo PR, inclusive os empilhados (base em outra branch).
   pull_request:
-    branches: [main]
 
 # Permissão mínima. O agente (e você) só ganham mais que isso se um job pedir
 # explicitamente — ver GUIA-DO-ALUNO.md, seção de troubleshooting, "erro de
@@ -105,3 +105,15 @@ jobs:
       - uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
+
+  # Procura segredos (chaves de API, tokens) em todo o histórico do git.
+  secrets:
+    name: "Segredos: nenhum segredo commitado (gitleaks)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
