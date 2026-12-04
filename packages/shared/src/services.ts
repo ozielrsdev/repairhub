@@ -1,6 +1,15 @@
 import { z } from 'zod'
 import { SERVICE_STATUSES, URGENCY_LEVELS } from './types'
-import type { Service, ServiceStatus, Urgency } from './types'
+import type {
+  BudgetItem,
+  BudgetSummary,
+  CatalogService,
+  Service,
+  ServiceStatus,
+  StockPart,
+  StoreOffer,
+  Urgency,
+} from './types'
 
 const URGENCY_ERROR = 'Escolha a urgência: Baixa, Média, Alta ou Crítica'
 
@@ -212,4 +221,124 @@ export function validateAgencySignUp(input: AgencySignUpInput): AgencySignUp {
   }
 
   return result.data
+}
+
+// ---------------------------------------------------------------------------------------
+// Orçamento: catálogo de serviços, estoque e lojas. Toda conta de dinheiro fica aqui, em
+// código testado. A IA só escolhe os itens; o valor sempre sai destas funções.
+
+// Arredonda para centavos.
+function money(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+function checkTax(taxPercent: number) {
+  if (!(taxPercent >= 0 && taxPercent < 100)) {
+    throw new Error('O imposto precisa estar entre 0% e 99%')
+  }
+}
+
+// (mão de obra + insumos) com a margem, e o imposto "por dentro": o imposto incide sobre o
+// preço final, então divide por (1 − imposto) em vez de somar o %.
+export function suggestedPrice(service: CatalogService, taxPercent: number): number {
+  checkTax(taxPercent)
+  if (service.laborCost < 0 || service.suppliesCost < 0) {
+    throw new Error('Mão de obra e insumos não podem ser negativos')
+  }
+  if (service.marginPercent < 0) {
+    throw new Error('A margem não pode ser negativa')
+  }
+
+  const base = (service.laborCost + service.suppliesCost) * (1 + service.marginPercent / 100)
+  return money(base / (1 - taxPercent / 100))
+}
+
+export function servicePrice(service: CatalogService, taxPercent: number): number {
+  return service.fixedPrice ?? suggestedPrice(service, taxPercent)
+}
+
+function sameName(a: string, b: string): boolean {
+  return a.trim().toLocaleLowerCase('pt-BR') === b.trim().toLocaleLowerCase('pt-BR')
+}
+
+function offerPrice(offer: StoreOffer): number {
+  return offer.promoPrice ?? offer.price
+}
+
+// Menor preço da peça nas lojas, contando a promoção. null se nenhuma loja tem.
+export function bestOffer(offers: StoreOffer[], partName: string): StoreOffer | null {
+  const matching = offers.filter((offer) => sameName(offer.partName, partName))
+  if (matching.length === 0) {
+    return null
+  }
+  return matching.reduce((best, offer) => (offerPrice(offer) < offerPrice(best) ? offer : best))
+}
+
+// Primeiro o estoque do dono; se não tiver a quantidade, a melhor oferta das lojas.
+export function choosePartSource(
+  partName: string,
+  quantity: number,
+  stock: StockPart[],
+  offers: StoreOffer[],
+): BudgetItem {
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    throw new Error('A quantidade precisa ser pelo menos 1')
+  }
+
+  const inStock = stock.find((part) => sameName(part.name, partName))
+  if (inStock && inStock.quantity >= quantity) {
+    return { kind: 'part', name: inStock.name, quantity, unitCost: inStock.unitCost, source: 'estoque' }
+  }
+
+  const offer = bestOffer(offers, partName)
+  if (!offer) {
+    throw new Error(`${partName}: sem estoque e sem oferta nas lojas`)
+  }
+  return {
+    kind: 'part',
+    name: offer.partName,
+    quantity,
+    unitCost: offerPrice(offer),
+    source: 'loja',
+    store: offer.store,
+  }
+}
+
+// Peça cobrada pelo custo. Custos = insumos dos serviços + peças. Imposto sobre o total.
+export function calculateBudget(items: BudgetItem[], taxPercent: number): BudgetSummary {
+  checkTax(taxPercent)
+  if (items.length === 0) {
+    throw new Error('Escolha pelo menos um serviço ou peça')
+  }
+
+  let total = 0
+  let costs = 0
+  for (const item of items) {
+    if (item.kind === 'service') {
+      total += item.price
+      costs += item.suppliesCost
+    } else {
+      total += item.unitCost * item.quantity
+      costs += item.unitCost * item.quantity
+    }
+  }
+
+  const tax = money((total * taxPercent) / 100)
+  total = money(total)
+  costs = money(costs)
+  return { total, costs, tax, profit: money(total - costs - tax) }
+}
+
+// Ao concluir a OS: tira do estoque as peças que saíram dele. Peças de loja não mexem.
+export function withdrawStock(stock: StockPart[], items: BudgetItem[]): StockPart[] {
+  return stock.map((part) => {
+    const used = items
+      .filter((item) => item.kind === 'part' && item.source === 'estoque' && sameName(item.name, part.name))
+      .reduce((sum, item) => sum + (item.kind === 'part' ? item.quantity : 0), 0)
+
+    if (used > part.quantity) {
+      throw new Error(`Estoque insuficiente de ${part.name}: tem ${part.quantity}, precisa de ${used}`)
+    }
+    return used === 0 ? part : { ...part, quantity: part.quantity - used }
+  })
 }

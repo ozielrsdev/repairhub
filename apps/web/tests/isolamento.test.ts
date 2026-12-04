@@ -1,9 +1,25 @@
 import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { insertService, loadAgency, loadServices, saveService, serviceToRow } from '../src/repository'
+import {
+  deleteCatalogService,
+  deleteStockPart,
+  insertCatalogService,
+  insertService,
+  insertStockPart,
+  loadAgency,
+  loadCatalog,
+  loadOffers,
+  loadSampleData,
+  loadServices,
+  loadStock,
+  saveCatalogService,
+  saveService,
+  saveStockPart,
+  serviceToRow,
+} from '../src/repository'
 import { createService } from '@repairhub/shared'
-import type { Service } from '@repairhub/shared'
+import type { CatalogService, Service, StockPart } from '@repairhub/shared'
 
 // ADR 0002: uma assistência nunca lê nem altera os dados de outra. Roda contra um
 // projeto do Supabase SÓ DE TESTE (cria e apaga contas), configurado no .env.test.local.
@@ -46,6 +62,15 @@ describe.skipIf(!configured)('separação entre assistências (banco de teste)',
   const userIds: string[] = []
   let assistenciaA = ''
   let osDeA: Service
+  const catalogoDeA: CatalogService = {
+    id: crypto.randomUUID(),
+    name: 'Limpeza interna',
+    laborCost: 60,
+    suppliesCost: 8,
+    marginPercent: 20,
+    fixedPrice: null,
+  }
+  const pecaDeA: StockPart = { id: crypto.randomUUID(), name: 'SSD 240GB', quantity: 2, unitCost: 140 }
 
   async function criarDono(nome: string): Promise<SupabaseClient> {
     const email = `teste-${nome}-${Date.now()}@repairhub.test`
@@ -87,6 +112,8 @@ describe.skipIf(!configured)('separação entre assistências (banco de teste)',
       problem: 'Não liga',
     })
     await insertService(donoA, osDeA)
+    await insertCatalogService(donoA, catalogoDeA)
+    await insertStockPart(donoA, pecaDeA)
   })
 
   afterAll(async () => {
@@ -157,5 +184,60 @@ describe.skipIf(!configured)('separação entre assistências (banco de teste)',
     const { data: ordens } = await anonimo.from('ordens_servico').select('id')
     expect(assistencias).toEqual([])
     expect(ordens).toEqual([])
+  })
+
+  // Catálogo, estoque e lojas (migração 0003).
+  test('[ISO-02] outra assistência não vê, não altera e não apaga o catálogo', async () => {
+    expect((await loadCatalog(donoA)).map((item) => item.id)).toEqual([catalogoDeA.id])
+    expect(await loadCatalog(donoB)).toEqual([])
+    await expect(saveCatalogService(donoB, { ...catalogoDeA, laborCost: 1 })).rejects.toThrow(
+      'Serviço do catálogo não encontrado',
+    )
+    await expect(deleteCatalogService(donoB, catalogoDeA.id)).rejects.toThrow(
+      'Serviço do catálogo não encontrado',
+    )
+    expect((await loadCatalog(donoA))[0].laborCost).toBe(60)
+  })
+
+  test('[ISO-02] outra assistência não cria no catálogo da primeira', async () => {
+    const { error } = await donoB.from('catalogo_servicos').insert({
+      nome: 'Intruso',
+      mao_de_obra: 1,
+      assistencia_id: assistenciaA,
+    })
+    expect(error).not.toBeNull()
+  })
+
+  test('[ISO-02] outra assistência não vê, não altera e não apaga o estoque', async () => {
+    expect((await loadStock(donoA)).map((part) => part.id)).toEqual([pecaDeA.id])
+    expect(await loadStock(donoB)).toEqual([])
+    await expect(saveStockPart(donoB, { ...pecaDeA, quantity: 99 })).rejects.toThrow(
+      'Peça não encontrada no estoque',
+    )
+    await expect(deleteStockPart(donoB, pecaDeA.id)).rejects.toThrow('Peça não encontrada no estoque')
+    expect((await loadStock(donoA))[0].quantity).toBe(2)
+  })
+
+  test('[ISO-02] dono logado lê as ofertas das lojas, mas não altera', async () => {
+    expect((await loadOffers(donoB)).length).toBeGreaterThan(0)
+    const { data } = await donoB.from('lojas_ofertas').update({ preco: 1 }).neq('preco', 0).select('id')
+    expect(data).toEqual([])
+  })
+
+  test('[ISO-02] sem login não lê catálogo, estoque nem ofertas', async () => {
+    const anonimo = createClient(url!, anonKey!, noSession)
+    for (const tabela of ['catalogo_servicos', 'estoque_pecas', 'lojas_ofertas']) {
+      const { data } = await anonimo.from(tabela).select('id')
+      expect(data ?? []).toEqual([])
+    }
+  })
+
+  test('[ISO-01] dados de exemplo entram só na assistência de quem carregou', async () => {
+    await loadSampleData(donoB)
+    expect((await loadCatalog(donoB)).length).toBe(9)
+    expect((await loadServices(donoB)).length).toBe(24)
+    expect((await loadCatalog(donoA)).map((item) => item.id)).toEqual([catalogoDeA.id])
+    expect((await loadServices(donoA)).map((service) => service.id)).toEqual([osDeA.id])
+    await expect(loadSampleData(donoB)).rejects.toThrow('Os dados de exemplo já foram carregados')
   })
 })

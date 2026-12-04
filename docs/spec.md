@@ -49,3 +49,22 @@ Formato EARS: **Quando** (evento), **Enquanto** (estado), **Se** (condição ind
   clientes.
 - **IA-07** — Onde o provedor ou o modelo forem trocados por variável de ambiente, o
   sistema deve funcionar sem mudar código.
+
+## Orçamento (catálogo, estoque e lojas)
+
+- **ORC-01** — O sistema deve sugerir o preço de um serviço do catálogo como
+  (mão de obra + insumos) × (1 + margem) ÷ (1 − imposto), em centavos.
+- **ORC-02** — Onde o dono definir um preço fixo, o sistema deve usá-lo no lugar do
+  sugerido.
+- **ORC-03** — O sistema deve escolher a oferta de menor preço entre as lojas, contando a
+  promoção.
+- **ORC-04** — Quando uma peça for adicionada ao orçamento, o sistema deve usar o estoque do
+  dono se houver a quantidade; senão, a melhor oferta das lojas. Se não houver nenhum dos
+  dois, deve avisar o dono.
+- **ORC-05** — O sistema deve calcular total, custos, imposto e lucro do orçamento por
+  código, nunca pela IA.
+- **ORC-06** — Quando a OS for concluída, o sistema deve dar baixa no estoque das peças
+  que saíram dele. Se faltar quantidade, deve recusar.
+- **ORC-07** — Quando a IA sugerir um orçamento, o sistema deve mostrar os itens com caixas
+  de marcar, recalcular na hora ao marcar ou desmarcar, e só gravar depois que o dono
+  aprovar.

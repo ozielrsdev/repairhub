@@ -1,5 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Service, ServiceStatus, Urgency } from '@repairhub/shared'
+import type {
+  CatalogService,
+  Service,
+  ServiceStatus,
+  StockPart,
+  StoreOffer,
+  Urgency,
+} from '@repairhub/shared'
 
 // O erro técnico do banco não vai pra tela: pode ter detalhe interno e está em inglês.
 const SAVE_ERROR = 'Não foi possível salvar. Confira sua conexão e tente de novo.'
@@ -54,19 +61,26 @@ export interface Agency {
   tradeName: string
   legalName: string
   cnpj: string
+  // Imposto em % sobre o valor cobrado (migração 0003).
+  taxPercent: number
 }
 
 export async function loadAgency(client: SupabaseClient): Promise<Agency> {
   const { data, error } = await client
     .from('assistencias')
-    .select('nome_fantasia, razao_social, cnpj')
+    .select('nome_fantasia, razao_social, cnpj, imposto_percent')
     .single()
 
   if (error) {
     throw new Error(LOAD_ERROR)
   }
 
-  return { tradeName: data.nome_fantasia, legalName: data.razao_social, cnpj: data.cnpj }
+  return {
+    tradeName: data.nome_fantasia,
+    legalName: data.razao_social,
+    cnpj: data.cnpj,
+    taxPercent: Number(data.imposto_percent),
+  }
 }
 
 // OS da assistência do dono logado, na ordem de chegada (o sortByUrgency depende dela).
@@ -106,5 +120,168 @@ export async function saveService(client: SupabaseClient, service: Service): Pro
 
   if (data.length === 0) {
     throw new Error('Serviço não encontrado')
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// Catálogo, estoque e lojas (supabase/migrations/0003_catalogo_estoque_lojas.sql).
+// O Row Level Security só devolve e só deixa alterar o que é da assistência do dono.
+
+// Sem linha afetada quer dizer que o registro não existe ou é de outra assistência.
+async function mustAffect(
+  query: PromiseLike<{ data: unknown[] | null; error: unknown }>,
+  notFound: string,
+): Promise<void> {
+  const { data, error } = await query
+  if (error) {
+    throw new Error(SAVE_ERROR)
+  }
+  if (!data || data.length === 0) {
+    throw new Error(notFound)
+  }
+}
+
+interface CatalogRow {
+  id: string
+  nome: string
+  mao_de_obra: number
+  insumos: number
+  margem_percent: number
+  preco_fixo: number | null
+}
+
+function rowToCatalog(row: CatalogRow): CatalogService {
+  return {
+    id: row.id,
+    name: row.nome,
+    laborCost: Number(row.mao_de_obra),
+    suppliesCost: Number(row.insumos),
+    marginPercent: Number(row.margem_percent),
+    fixedPrice: row.preco_fixo === null ? null : Number(row.preco_fixo),
+  }
+}
+
+function catalogToRow(service: CatalogService): CatalogRow {
+  return {
+    id: service.id,
+    nome: service.name,
+    mao_de_obra: service.laborCost,
+    insumos: service.suppliesCost,
+    margem_percent: service.marginPercent,
+    preco_fixo: service.fixedPrice,
+  }
+}
+
+export async function loadCatalog(client: SupabaseClient): Promise<CatalogService[]> {
+  const { data, error } = await client
+    .from('catalogo_servicos')
+    .select('id, nome, mao_de_obra, insumos, margem_percent, preco_fixo')
+    .order('nome')
+  if (error) {
+    throw new Error(LOAD_ERROR)
+  }
+  return (data as CatalogRow[]).map(rowToCatalog)
+}
+
+export async function insertCatalogService(client: SupabaseClient, service: CatalogService): Promise<void> {
+  const { error } = await client.from('catalogo_servicos').insert(catalogToRow(service))
+  if (error) {
+    throw new Error(error.code === '23505' ? 'Já existe um serviço com esse nome' : SAVE_ERROR)
+  }
+}
+
+export async function saveCatalogService(client: SupabaseClient, service: CatalogService): Promise<void> {
+  const { id, ...fields } = catalogToRow(service)
+  await mustAffect(
+    client.from('catalogo_servicos').update(fields).eq('id', id).select('id'),
+    'Serviço do catálogo não encontrado',
+  )
+}
+
+export async function deleteCatalogService(client: SupabaseClient, id: string): Promise<void> {
+  await mustAffect(
+    client.from('catalogo_servicos').delete().eq('id', id).select('id'),
+    'Serviço do catálogo não encontrado',
+  )
+}
+
+interface StockRow {
+  id: string
+  nome: string
+  quantidade: number
+  custo_unitario: number
+}
+
+function rowToStock(row: StockRow): StockPart {
+  return {
+    id: row.id,
+    name: row.nome,
+    quantity: Number(row.quantidade),
+    unitCost: Number(row.custo_unitario),
+  }
+}
+
+function stockToRow(part: StockPart): StockRow {
+  return { id: part.id, nome: part.name, quantidade: part.quantity, custo_unitario: part.unitCost }
+}
+
+export async function loadStock(client: SupabaseClient): Promise<StockPart[]> {
+  const { data, error } = await client
+    .from('estoque_pecas')
+    .select('id, nome, quantidade, custo_unitario')
+    .order('nome')
+  if (error) {
+    throw new Error(LOAD_ERROR)
+  }
+  return (data as StockRow[]).map(rowToStock)
+}
+
+export async function insertStockPart(client: SupabaseClient, part: StockPart): Promise<void> {
+  const { error } = await client.from('estoque_pecas').insert(stockToRow(part))
+  if (error) {
+    throw new Error(error.code === '23505' ? 'Já existe uma peça com esse nome no estoque' : SAVE_ERROR)
+  }
+}
+
+export async function saveStockPart(client: SupabaseClient, part: StockPart): Promise<void> {
+  const { id, ...fields } = stockToRow(part)
+  await mustAffect(
+    client.from('estoque_pecas').update(fields).eq('id', id).select('id'),
+    'Peça não encontrada no estoque',
+  )
+}
+
+export async function deleteStockPart(client: SupabaseClient, id: string): Promise<void> {
+  await mustAffect(
+    client.from('estoque_pecas').delete().eq('id', id).select('id'),
+    'Peça não encontrada no estoque',
+  )
+}
+
+export async function loadOffers(client: SupabaseClient): Promise<StoreOffer[]> {
+  const { data, error } = await client
+    .from('lojas_ofertas')
+    .select('loja, peca, preco, preco_promocional')
+    .order('peca')
+  if (error) {
+    throw new Error(LOAD_ERROR)
+  }
+  return data.map((row) => ({
+    store: row.loja,
+    partName: row.peca,
+    price: Number(row.preco),
+    promoPrice: row.preco_promocional === null ? null : Number(row.preco_promocional),
+  }))
+}
+
+// Catálogo, estoque e OS concluídas de exemplo, na assistência do dono logado.
+export async function loadSampleData(client: SupabaseClient): Promise<void> {
+  const { error } = await client.rpc('carregar_dados_exemplo')
+  if (error) {
+    throw new Error(
+      error.message.includes('já foram carregados')
+        ? 'Os dados de exemplo já foram carregados'
+        : SAVE_ERROR,
+    )
   }
 }
