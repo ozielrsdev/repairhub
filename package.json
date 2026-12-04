@@ -8,7 +8,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev -w @repairhub/web",
+    "dev": "concurrently -k -n web,api -c blue,magenta \"npm run dev -w @repairhub/web\" \"npm run dev -w @repairhub/api\"",
     "build": "tsc -b && npm run build -w @repairhub/web",
     "lint": "eslint .",
     "typecheck": "tsc -b",
@@ -20,6 +20,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.13.3",
+    "concurrently": "^10.1.0",
     "eslint": "^10.10.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",

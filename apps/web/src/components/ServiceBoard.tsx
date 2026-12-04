@@ -9,6 +9,8 @@ import { StatusBadge } from './ServiceBadges'
 import ServiceCard from './ServiceCard'
 import TextDialog from './TextDialog'
 import BudgetDialog from './BudgetDialog'
+import type { BudgetPrefill } from './BudgetDialog'
+import { suggestBudget } from '../lib/ia'
 
 interface ServiceBoardProps {
   client: SupabaseClient
@@ -30,9 +32,11 @@ interface Editing {
 }
 
 // OS com o orçamento aberto. `thenStatus` é o status que a pessoa tentou e que depende dele.
+// `prefill` é a sugestão da IA já pronta (pedida ao salvar o diagnóstico).
 interface BudgetEditing {
   id: string
   thenStatus?: ServiceStatus
+  prefill?: BudgetPrefill
 }
 
 // O estado dos cards fica aqui, e não em cada card, porque o card é recriado quando muda
@@ -103,8 +107,11 @@ function ServiceBoard({
     setErrors((current) => ({ ...current, [id]: null }))
     if (thenStatus) {
       // Em manutenção também exige orçamento: abre o modal dele antes de mudar o status.
+      // A IA já monta a sugestão aqui, enquanto o modal do diagnóstico mostra "Salvando…",
+      // e o orçamento abre pronto. Falha da IA não trava: o orçamento abre vazio com o erro.
       if (services.find((service) => service.id === id)?.budget === null) {
-        setBudgetFor({ id, thenStatus })
+        const prefill = await suggestBudget(client, id).catch((error: Error) => ({ erro: error.message }))
+        setBudgetFor({ id, thenStatus, prefill })
       } else {
         await applyStatusChange(id, thenStatus)
       }
@@ -220,6 +227,7 @@ function ServiceBoard({
         client={client}
         service={budgetFor ? services.find((service) => service.id === budgetFor.id) : undefined}
         initialItems={budgetFor ? (budgetItems[budgetFor.id] ?? []) : []}
+        prefill={budgetFor?.prefill}
         taxPercent={taxPercent}
         saveLabel={budgetFor?.thenStatus ? 'Salvar e colocar Em manutenção' : 'Salvar orçamento'}
         onSave={handleSaveBudget}

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { PlusIcon, XIcon } from 'lucide-react'
+import { PlusIcon, SparklesIcon, XIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,12 +19,18 @@ import { calculateBudget, choosePartSource, servicePrice } from '@repairhub/shar
 import type { BudgetItem, CatalogService, Service, StockPart, StoreOffer } from '@repairhub/shared'
 import { loadCatalog, loadOffers, loadStock } from '../repository'
 import { formatMoney, parseNumber } from '../lib/format'
+import { suggestBudget } from '../lib/ia'
+import type { BudgetSuggestion } from '../lib/ia'
+
+// Sugestão da IA pedida antes de abrir o modal, ou o erro dela.
+export type BudgetPrefill = BudgetSuggestion | { erro: string }
 import ErrorMessage from './ErrorMessage'
 
 interface BudgetDialogProps {
   client: SupabaseClient
   service: Service | undefined
   initialItems: BudgetItem[]
+  prefill?: BudgetPrefill
   taxPercent: number
   saveLabel: string
   // Devolve a mensagem de erro, ou null se salvou. Com erro, o modal continua aberto.
@@ -48,6 +54,7 @@ function BudgetForm({
   client,
   service,
   initialItems,
+  prefill,
   taxPercent,
   saveLabel,
   onSave,
@@ -56,11 +63,25 @@ function BudgetForm({
   const [catalog, setCatalog] = useState<CatalogService[] | null>(null)
   const [stock, setStock] = useState<StockPart[]>([])
   const [offers, setOffers] = useState<StoreOffer[]>([])
-  const [items, setItems] = useState<BudgetItem[]>(initialItems)
+  const [items, setItems] = useState<BudgetItem[]>(prefill && 'items' in prefill ? prefill.items : initialItems)
   const [partName, setPartName] = useState('')
   const [partQuantity, setPartQuantity] = useState('1')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(prefill && 'erro' in prefill ? prefill.erro : null)
   const [saving, setSaving] = useState(false)
+  const [suggesting, setSuggesting] = useState(false)
+  const [justificativa, setJustificativa] = useState<string | null>(
+    prefill && 'justificativa' in prefill ? prefill.justificativa : null,
+  )
+  // Vira true quando o dono mexe nos itens; aí a sugestão automática não sobrescreve.
+  const touched = useRef(false)
+
+  // Orçamento novo com diagnóstico: a IA sugere sozinha ao abrir. Editar um salvo não gasta
+  // tokens, e com `prefill` a sugestão (ou o erro) já veio pronta.
+  const autoSuggest = useEffectEvent((loadedCatalog: CatalogService[], isActive: () => boolean) => {
+    if (!prefill && initialItems.length === 0 && service.diagnosis && loadedCatalog.length > 0) {
+      void runSuggestion(isActive, false)
+    }
+  })
 
   useEffect(() => {
     let active = true
@@ -70,6 +91,7 @@ function BudgetForm({
           setCatalog(loadedCatalog)
           setStock(loadedStock)
           setOffers(loadedOffers)
+          autoSuggest(loadedCatalog, () => active)
         }
       })
       .catch((loadError: Error) => active && setError(loadError.message))
@@ -85,6 +107,7 @@ function BudgetForm({
   )
 
   function toggleService(catalogService: CatalogService, checked: boolean) {
+    touched.current = true
     setItems((current) =>
       checked
         ? [
@@ -103,12 +126,30 @@ function BudgetForm({
   function addPart() {
     try {
       const part = choosePartSource(partName, parseNumber(partQuantity), stock, offers)
+      touched.current = true
       setItems((current) => [...current.filter((item) => !(item.kind === 'part' && item.name === part.name)), part])
       setPartName('')
       setPartQuantity('1')
       setError(null)
     } catch (partError) {
       setError((partError as Error).message)
+    }
+  }
+
+  // A IA escolhe os itens pelo diagnóstico; o dono confere nas caixas e ajusta sem gastar tokens.
+  // replace=false (automática): se o dono já mexeu, a resposta é ignorada. Modal fechado também.
+  async function runSuggestion(isActive: () => boolean, replace: boolean) {
+    setSuggesting(true)
+    setError(null)
+    try {
+      const suggestion = await suggestBudget(client, service.id)
+      if (!isActive() || (!replace && touched.current)) return
+      setItems(suggestion.items)
+      setJustificativa(suggestion.justificativa)
+    } catch (suggestError) {
+      if (isActive()) setError((suggestError as Error).message)
+    } finally {
+      if (isActive()) setSuggesting(false)
     }
   }
 
@@ -134,6 +175,33 @@ function BudgetForm({
           {service.diagnosis && <> · {service.diagnosis}</>}
         </DialogDescription>
       </DialogHeader>
+
+      <div className="grid gap-2 rounded-lg border border-dashed p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            {!service.diagnosis
+              ? 'Escreva o diagnóstico para pedir uma sugestão.'
+              : suggesting
+                ? 'A IA está montando o orçamento…'
+                : 'A IA lê o diagnóstico e marca os itens. Você confere.'}
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void runSuggestion(() => true, true)}
+            disabled={suggesting || !service.diagnosis || catalog === null || catalog.length === 0}
+          >
+            <SparklesIcon data-icon="inline-start" />
+            {suggesting ? 'Pensando…' : justificativa ? 'Sugerir de novo' : 'Sugerir com IA'}
+          </Button>
+        </div>
+        {justificativa && (
+          <p className="text-sm" role="status">
+            <span className="font-medium">Sugestão da IA: </span>
+            {justificativa}
+          </p>
+        )}
+      </div>
 
       <section className="grid gap-2">
         <h3 className="text-sm font-medium">Serviços do catálogo</h3>
@@ -190,7 +258,10 @@ function BudgetForm({
                   variant="ghost"
                   size="icon-xs"
                   aria-label={`Tirar ${part.name}`}
-                  onClick={() => setItems((current) => current.filter((item) => item !== part))}
+                  onClick={() => {
+                    touched.current = true
+                    setItems((current) => current.filter((item) => item !== part))
+                  }}
                 >
                   <XIcon />
                 </Button>

@@ -12,6 +12,10 @@ const envDir = path.resolve(import.meta.dirname, '../..')
 export default defineConfig({
   envDir,
   plugins: [react(), tailwindcss()],
+  // O back-end (apps/api) roda na 8787; em dev o Vite repassa /api para ele.
+  server: {
+    proxy: { '/api': 'http://localhost:8787' },
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
