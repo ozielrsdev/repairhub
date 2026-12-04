@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { LogOutIcon } from 'lucide-react'
 import ServiceForm from './ServiceForm'
@@ -31,6 +31,9 @@ function Workspace({ client }: WorkspaceProps) {
   const [services, setServices] = useState<Service[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [clientQuery, setClientQuery] = useState('')
+  // Última lista salva. Duas mudanças seguidas (ex.: diagnóstico e depois status) leem
+  // daqui, porque o estado do React só atualiza no próximo render.
+  const latestServices = useRef<Service[]>([])
 
   useEffect(() => {
     let active = true
@@ -39,6 +42,7 @@ function Workspace({ client }: WorkspaceProps) {
       .then(([loadedAgency, loadedServices]) => {
         if (active) {
           setAgency(loadedAgency)
+          latestServices.current = loadedServices
           setServices(loadedServices)
         }
       })
@@ -59,7 +63,8 @@ function Workspace({ client }: WorkspaceProps) {
     try {
       const service = createService(input)
       await insertService(client, service)
-      setServices((current) => [...current, service])
+      latestServices.current = [...latestServices.current, service]
+      setServices(latestServices.current)
       return null
     } catch (error) {
       return (error as Error).message
@@ -70,7 +75,7 @@ function Workspace({ client }: WorkspaceProps) {
     id: string,
     update: (service: Service) => Service,
   ): Promise<string | null> {
-    const service = services.find((item) => item.id === id)
+    const service = latestServices.current.find((item) => item.id === id)
     if (!service) {
       return 'Serviço não encontrado'
     }
@@ -78,7 +83,8 @@ function Workspace({ client }: WorkspaceProps) {
     try {
       const updated = update(service)
       await saveService(client, updated)
-      setServices((current) => current.map((item) => (item.id === id ? updated : item)))
+      latestServices.current = latestServices.current.map((item) => (item.id === id ? updated : item))
+      setServices(latestServices.current)
       return null
     } catch (error) {
       return (error as Error).message

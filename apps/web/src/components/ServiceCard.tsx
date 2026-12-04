@@ -6,7 +6,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
 import { SERVICE_STATUSES, URGENCY_LEVELS } from '@repairhub/shared'
 import type { Service, ServiceStatus, Urgency } from '@repairhub/shared'
 import { UrgencyBadge, UrgencyLabel } from './ServiceBadges'
@@ -16,16 +15,12 @@ interface ServiceCardProps {
   error: string | null
   expanded: boolean
   dragging: boolean
-  diagnosisDraft: string
-  serviceDoneDraft: string
   budgetDraft: string
   onToggleExpanded: () => void
-  onDiagnosisDraftChange: (text: string) => void
-  onServiceDoneDraftChange: (text: string) => void
   onBudgetDraftChange: (text: string) => void
   onSaveBudget: (text: string) => void
-  onSaveDiagnosis: (text: string) => void
-  onSaveServiceDone: (text: string) => void
+  onEditDiagnosis: () => void
+  onEditServiceDone: () => void
   onStatusChange: (status: ServiceStatus) => void
   onUrgencyChange: (urgency: Urgency) => void
   onDragStart: () => void
@@ -65,9 +60,41 @@ function StatusSelect({
   )
 }
 
-// Resumido, o card mostra só cliente, urgência, equipamento e problema; os detalhes abrem o
-// diagnóstico, o serviço realizado e a troca de urgência. Com os detalhes abertos o card não
-// arrasta, pra não atrapalhar a seleção de texto nas caixas.
+// Texto salvo (só leitura) com o botão que abre o modal de edição.
+function TextField({
+  label,
+  text,
+  actionLabel,
+  highlight = false,
+  onEdit,
+}: {
+  label: string
+  text: string
+  actionLabel: string
+  highlight?: boolean
+  onEdit: () => void
+}) {
+  return (
+    <div className="grid gap-2">
+      <span className="text-sm font-medium">{label}</span>
+      <p className={cn('text-sm break-words whitespace-pre-wrap', !text && 'text-muted-foreground italic')}>
+        {text || 'Ainda não preenchido'}
+      </p>
+      <Button
+        variant={highlight ? 'default' : 'secondary'}
+        size="sm"
+        className="justify-self-start"
+        onClick={onEdit}
+      >
+        {actionLabel}
+      </Button>
+    </div>
+  )
+}
+
+// Resumido, o card mostra só cliente, urgência, equipamento e problema; os detalhes mostram o
+// diagnóstico e o serviço realizado (editados em modal), o orçamento e a urgência. Com os
+// detalhes abertos o card não arrasta, pra não atrapalhar a seleção de texto.
 //
 // O seletor de status fica no card resumido só em tela de toque, onde não dá pra arrastar.
 // Com mouse, o status muda arrastando, e o seletor fica nos detalhes pra quem usa teclado.
@@ -76,16 +103,12 @@ function ServiceCard({
   error,
   expanded,
   dragging,
-  diagnosisDraft,
-  serviceDoneDraft,
   budgetDraft,
   onToggleExpanded,
-  onDiagnosisDraftChange,
-  onServiceDoneDraftChange,
   onBudgetDraftChange,
   onSaveBudget,
-  onSaveDiagnosis,
-  onSaveServiceDone,
+  onEditDiagnosis,
+  onEditServiceDone,
   onStatusChange,
   onUrgencyChange,
   onDragStart,
@@ -97,8 +120,6 @@ function ServiceCard({
     onDragStart()
   }
 
-  const diagnosisId = `diagnosis-${service.id}`
-  const serviceDoneId = `service-done-${service.id}`
   const budgetId = `budget-${service.id}`
   const urgencyId = `urgency-${service.id}`
   const statusId = `status-${service.id}`
@@ -142,24 +163,12 @@ function ServiceCard({
 
           {expanded && (
             <div className="grid gap-3 border-t pt-3">
-              <div className="grid gap-2">
-                <Label htmlFor={diagnosisId}>Diagnóstico</Label>
-                <Textarea
-                  id={diagnosisId}
-                  value={diagnosisDraft}
-                  onChange={(event) => onDiagnosisDraftChange(event.target.value)}
-                  placeholder="Ex: Fonte queimada, precisa trocar"
-                />
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="justify-self-start"
-                  disabled={diagnosisDraft === service.diagnosis}
-                  onClick={() => onSaveDiagnosis(diagnosisDraft)}
-                >
-                  Salvar diagnóstico
-                </Button>
-              </div>
+              <TextField
+                label="Diagnóstico"
+                text={service.diagnosis}
+                actionLabel={service.diagnosis ? 'Editar diagnóstico' : 'Escrever diagnóstico'}
+                onEdit={onEditDiagnosis}
+              />
 
               <div className="grid gap-2">
                 <Label htmlFor={budgetId}>Orçamento (R$)</Label>
@@ -184,24 +193,19 @@ function ServiceCard({
                 </Button>
               </div>
 
-              <div className="grid gap-2">
-                <Label htmlFor={serviceDoneId}>Serviço realizado</Label>
-                <Textarea
-                  id={serviceDoneId}
-                  value={serviceDoneDraft}
-                  onChange={(event) => onServiceDoneDraftChange(event.target.value)}
-                  placeholder="Ex: Troca do HD por SSD"
-                />
-                <Button
-                  variant={service.status === 'Em manutenção' ? 'default' : 'secondary'}
-                  size="sm"
-                  className="justify-self-start"
-                  disabled={serviceDoneDraft === service.serviceDone}
-                  onClick={() => onSaveServiceDone(serviceDoneDraft)}
-                >
-                  {service.status === 'Em manutenção' ? 'Salvar e concluir' : 'Salvar serviço realizado'}
-                </Button>
-              </div>
+              <TextField
+                label="Serviço realizado"
+                text={service.serviceDone}
+                actionLabel={
+                  service.status === 'Em manutenção'
+                    ? 'Registrar e concluir'
+                    : service.serviceDone
+                      ? 'Editar serviço realizado'
+                      : 'Registrar serviço realizado'
+                }
+                highlight={service.status === 'Em manutenção'}
+                onEdit={onEditServiceDone}
+              />
 
               <div className="grid gap-2">
                 <Label htmlFor={urgencyId}>Urgência</Label>

@@ -6,6 +6,7 @@ import { SERVICE_STATUSES, allowedStatuses, countByStatus, sortByUrgency } from 
 import type { Service, ServiceStatus, Urgency } from '@repairhub/shared'
 import { StatusBadge } from './ServiceBadges'
 import ServiceCard from './ServiceCard'
+import TextDialog from './TextDialog'
 
 interface ServiceBoardProps {
   services: Service[]
@@ -16,6 +17,13 @@ interface ServiceBoardProps {
   onBudgetChange: (id: string, budget: number) => Promise<string | null>
 }
 
+// Campo aberto no modal. `thenStatus` é o status que a pessoa tentou e que depende do campo.
+interface Editing {
+  id: string
+  field: 'diagnosis' | 'serviceDone'
+  thenStatus?: ServiceStatus
+}
+
 function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
   const next = { ...record }
   delete next[key]
@@ -23,7 +31,7 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
 }
 
 // O estado dos cards fica aqui, e não em cada card, porque o card é recriado quando muda
-// de coluna: assim o texto não salvo e os detalhes abertos sobrevivem à mudança de status.
+// de coluna: assim o orçamento não salvo e os detalhes abertos sobrevivem à mudança de status.
 function ServiceBoard({
   services,
   onStatusChange,
@@ -33,18 +41,32 @@ function ServiceBoard({
   onBudgetChange,
 }: ServiceBoardProps) {
   const [errors, setErrors] = useState<Record<string, string | null>>({})
-  // Texto que o técnico está digitando e ainda não salvou, por serviço.
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [diagnosisDrafts, setDiagnosisDrafts] = useState<Record<string, string>>({})
+  // Orçamento digitado e ainda não salvo, por serviço.
   const [budgetDrafts, setBudgetDrafts] = useState<Record<string, string>>({})
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [editing, setEditing] = useState<Editing | null>(null)
 
   const draggingService = services.find((service) => service.id === draggingId)
   const dropTargets = draggingService ? allowedStatuses(draggingService) : []
   const counts = countByStatus(services)
 
+  // Se falta o texto que o novo status exige, abre o modal dele em vez de mostrar o erro.
+  // Salvar o serviço realizado de um serviço Em manutenção já conclui (updateServiceDone).
   async function handleStatusChange(id: string, status: ServiceStatus) {
+    const service = services.find((item) => item.id === id)
+    if (service?.status === 'Em análise' && status === 'Em manutenção' && !service.diagnosis.trim()) {
+      setEditing({ id, field: 'diagnosis', thenStatus: status })
+      return
+    }
+    if (service?.status === 'Em manutenção' && status === 'Concluído' && !service.serviceDone.trim()) {
+      setEditing({ id, field: 'serviceDone' })
+      return
+    }
+    await applyStatusChange(id, status)
+  }
+
+  async function applyStatusChange(id: string, status: ServiceStatus) {
     const result = await onStatusChange(id, status)
     setErrors((current) => ({ ...current, [id]: result }))
 
@@ -54,23 +76,27 @@ function ServiceBoard({
     }
   }
 
-  async function handleSaveDiagnosis(id: string, diagnosis: string) {
-    const result = await onDiagnosisChange(id, diagnosis)
-    setErrors((current) => ({ ...current, [id]: result }))
-
-    if (!result) {
-      setDiagnosisDrafts((current) => withoutKey(current, id))
+  // Erro de validação fica no modal. Depois de salvar, tenta o status que estava pendente;
+  // se ainda faltar algo (ex.: orçamento), o erro aparece no card.
+  async function handleSaveText(text: string): Promise<string | null> {
+    if (!editing) {
+      return null
     }
+    const { id, field, thenStatus } = editing
+    const result =
+      field === 'diagnosis' ? await onDiagnosisChange(id, text) : await onServiceDoneChange(id, text)
+    if (result) {
+      return result
+    }
+
+    setErrors((current) => ({ ...current, [id]: null }))
+    if (thenStatus) {
+      await applyStatusChange(id, thenStatus)
+    }
+    return null
   }
 
-  async function handleSaveServiceDone(id: string, serviceDone: string) {
-    const result = await onServiceDoneChange(id, serviceDone)
-    setErrors((current) => ({ ...current, [id]: result }))
-
-    if (!result) {
-      setDrafts((current) => withoutKey(current, id))
-    }
-  }
+  const editingService = editing ? services.find((service) => service.id === editing.id) : undefined
 
   // Campo vazio vira NaN, e a regra do updateBudget recusa com a mensagem de valor inválido.
   async function handleSaveBudget(id: string, budget: string) {
@@ -151,24 +177,16 @@ function ServiceBoard({
                     error={errors[service.id] ?? null}
                     expanded={expanded[service.id] ?? false}
                     dragging={service.id === draggingId}
-                    diagnosisDraft={diagnosisDrafts[service.id] ?? service.diagnosis}
-                    serviceDoneDraft={drafts[service.id] ?? service.serviceDone}
                     budgetDraft={budgetDrafts[service.id] ?? (service.budget === null ? '' : String(service.budget))}
                     onToggleExpanded={() =>
                       setExpanded((current) => ({ ...current, [service.id]: !current[service.id] }))
-                    }
-                    onDiagnosisDraftChange={(text) =>
-                      setDiagnosisDrafts((current) => ({ ...current, [service.id]: text }))
-                    }
-                    onServiceDoneDraftChange={(text) =>
-                      setDrafts((current) => ({ ...current, [service.id]: text }))
                     }
                     onBudgetDraftChange={(text) =>
                       setBudgetDrafts((current) => ({ ...current, [service.id]: text }))
                     }
                     onSaveBudget={(text) => handleSaveBudget(service.id, text)}
-                    onSaveDiagnosis={(text) => handleSaveDiagnosis(service.id, text)}
-                    onSaveServiceDone={(text) => handleSaveServiceDone(service.id, text)}
+                    onEditDiagnosis={() => setEditing({ id: service.id, field: 'diagnosis' })}
+                    onEditServiceDone={() => setEditing({ id: service.id, field: 'serviceDone' })}
                     onStatusChange={(newStatus) => handleStatusChange(service.id, newStatus)}
                     onUrgencyChange={(urgency) => handleUrgencyChange(service.id, urgency)}
                     onDragStart={() => setDraggingId(service.id)}
@@ -180,6 +198,29 @@ function ServiceBoard({
           </section>
         )
       })}
+
+      <TextDialog
+        open={editingService !== undefined}
+        onClose={() => setEditing(null)}
+        onSave={handleSaveText}
+        {...(editing?.field === 'serviceDone'
+          ? {
+              title: 'Serviço realizado',
+              description: `${editingService?.client ?? ''} · ${editingService?.equipment ?? ''}`,
+              label: 'O que foi feito',
+              placeholder: 'Ex: Troca do HD por SSD',
+              initialText: editingService?.serviceDone ?? '',
+              saveLabel: editingService?.status === 'Em manutenção' ? 'Salvar e concluir' : 'Salvar',
+            }
+          : {
+              title: 'Diagnóstico',
+              description: `${editingService?.client ?? ''} · ${editingService?.equipment ?? ''}`,
+              label: 'O que o aparelho tem',
+              placeholder: 'Ex: Fonte queimada, precisa trocar',
+              initialText: editingService?.diagnosis ?? '',
+              saveLabel: editing?.thenStatus ? 'Salvar e colocar Em manutenção' : 'Salvar',
+            })}
+      />
     </div>
   )
 }
