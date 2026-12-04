@@ -136,7 +136,7 @@ function Workspace({ client }: WorkspaceProps) {
         </Button>
       </header>
 
-      <nav aria-label="Seções" className="-mt-4 flex gap-1 overflow-x-auto border-b">
+      <nav aria-label="Seções" className="-mt-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b">
         {PAGES.map((item) => (
           <button
             key={item.id}
