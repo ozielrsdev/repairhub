@@ -4,6 +4,6 @@ import { defineConfig } from 'vitest/config'
 // packages/shared/vitest.config.ts).
 export default defineConfig({
   test: {
-    projects: ['apps/web', 'packages/shared'],
+    projects: ['apps/web', 'apps/api', 'packages/shared'],
   },
 })

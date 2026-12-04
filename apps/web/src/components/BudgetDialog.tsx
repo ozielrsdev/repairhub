@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { PlusIcon, XIcon } from 'lucide-react'
+import { PlusIcon, SparklesIcon, XIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,6 +19,7 @@ import { calculateBudget, choosePartSource, servicePrice } from '@repairhub/shar
 import type { BudgetItem, CatalogService, Service, StockPart, StoreOffer } from '@repairhub/shared'
 import { loadCatalog, loadOffers, loadStock } from '../repository'
 import { formatMoney, parseNumber } from '../lib/format'
+import { suggestBudget } from '../lib/ia'
 import ErrorMessage from './ErrorMessage'
 
 interface BudgetDialogProps {
@@ -61,6 +62,8 @@ function BudgetForm({
   const [partQuantity, setPartQuantity] = useState('1')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [suggesting, setSuggesting] = useState(false)
+  const [justificativa, setJustificativa] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -112,6 +115,21 @@ function BudgetForm({
     }
   }
 
+  // A IA escolhe os itens pelo diagnóstico; o dono confere nas caixas e ajusta sem gastar tokens.
+  async function handleSuggest() {
+    setSuggesting(true)
+    setError(null)
+    try {
+      const suggestion = await suggestBudget(client, service.id)
+      setItems(suggestion.items)
+      setJustificativa(suggestion.justificativa)
+    } catch (suggestError) {
+      setError((suggestError as Error).message)
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
   async function handleSave() {
     setSaving(true)
     const result = await onSave(items)
@@ -134,6 +152,29 @@ function BudgetForm({
           {service.diagnosis && <> · {service.diagnosis}</>}
         </DialogDescription>
       </DialogHeader>
+
+      <div className="grid gap-2 rounded-lg border border-dashed p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            {service.diagnosis ? 'A IA lê o diagnóstico e marca os itens. Você confere.' : 'Escreva o diagnóstico para pedir uma sugestão.'}
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleSuggest()}
+            disabled={suggesting || !service.diagnosis || catalog === null || catalog.length === 0}
+          >
+            <SparklesIcon data-icon="inline-start" />
+            {suggesting ? 'Pensando…' : 'Sugerir com IA'}
+          </Button>
+        </div>
+        {justificativa && (
+          <p className="text-sm" role="status">
+            <span className="font-medium">Sugestão da IA: </span>
+            {justificativa}
+          </p>
+        )}
+      </div>
 
       <section className="grid gap-2">
         <h3 className="text-sm font-medium">Serviços do catálogo</h3>
